@@ -41,8 +41,8 @@ if (app.privacyUrl) {
   }
 }
 
-// 3. inject the ads bridge at the very start of <head>
-const cfg = { testAds: ad.testAds !== false, bannerId: ad.bannerId || '', interstitialId: ad.interstitialId || '', rewardedId: ad.rewardedId || '', configUrl: app.configUrl || '' };
+// 3. inject the ads bridge at the very start of <head> (no ad unit IDs injected; ads obey runtime setAdConfig only)
+const cfg = { configUrl: app.configUrl || '' };
 fs.writeFileSync('app/www/gamebridge.js', 'window.__GB_CFG=' + JSON.stringify(cfg) + ';\n' + fs.readFileSync('builder/bridge.js', 'utf8'));
 let html = fs.readFileSync('app/www/index.html', 'utf8');
 html = html.replace(/<head([^>]*)>/i, '<head$1>\n<script src="./gamebridge.js"></script>');
@@ -88,10 +88,10 @@ for (const file of fs.readdirSync('builder/android/java').filter((f) => f.endsWi
   fs.writeFileSync(path.join(javaDest, file), src);
 }
 
-// 6d. Append ProGuard/R8 keep rules for Firebase, Custom Tabs, and GameBridgeNative
+// 6d. Append ProGuard/R8 keep rules for Firebase, AdMob, Unity Ads, Custom Tabs, and AdManager
 const proguardPath = `${A}/proguard-rules.pro`;
 const existingProguard = fs.existsSync(proguardPath) ? fs.readFileSync(proguardPath, 'utf8') : '';
-if (!existingProguard.includes('DailyDropMessagingService')) {
+if (!existingProguard.includes('UnityAdsAdapter')) {
   const extraRules = fs.readFileSync('builder/android/proguard-firebase.pro', 'utf8').replaceAll('__PACKAGE_NAME__', app.packageId);
   fs.writeFileSync(proguardPath, existingProguard.trimEnd() + '\n\n' + extraRules.trim() + '\n');
 }
@@ -124,8 +124,11 @@ if (!mf.includes('android.support.customtabs.action.CustomTabsService')) {
     </queries>\n\n    <application`
   );
 }
+if (!ad.appId) {
+  console.log('::warning::admob.json appId is empty. Set your AdMob App ID in admob.json (required in AndroidManifest.xml by the Google Mobile Ads SDK).');
+}
 const appMeta = [
-  `<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="${ad.appId}" />`,
+  `<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="${ad.appId || ''}" />`,
   `<meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="default" />`,
   `<meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_notification" />`,
   `<meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/notification_accent" />`,
@@ -169,7 +172,7 @@ if (!/buildConfig\s+true/.test(gr)) {
   }
 }
 
-// Add Firebase Messaging (via BoM) and AndroidX Browser (Chrome Custom Tabs); keep all existing deps
+// Add Firebase Messaging (via BoM), AndroidX Browser (Chrome Custom Tabs), and Unity Ads 4.18.1; keep all existing deps
 const extraDeps = [];
 if (!gr.includes('com.google.firebase:firebase-bom')) {
   extraDeps.push(`    implementation platform('com.google.firebase:firebase-bom:33.7.0')`);
@@ -179,6 +182,9 @@ if (!gr.includes('com.google.firebase:firebase-messaging')) {
 }
 if (!gr.includes('androidx.browser:browser')) {
   extraDeps.push(`    implementation 'androidx.browser:browser:1.8.0'`);
+}
+if (!gr.includes('com.unity3d.ads:unity-ads')) {
+  extraDeps.push(`    implementation 'com.unity3d.ads:unity-ads:4.18.1'`);
 }
 if (extraDeps.length) {
   gr = gr.replace(/^dependencies\s*\{/m, `dependencies {\n${extraDeps.join('\n')}`);

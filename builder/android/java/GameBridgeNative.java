@@ -37,6 +37,72 @@ public class GameBridgeNative {
         activity.markBridgeReady();
     }
 
+    // ---- Multi-network runtime AdManager methods ----
+
+    @JavascriptInterface
+    public void setAdConfig(@Nullable String json) {
+        AdManager mgr = activity.getAdManager();
+        if (mgr != null) {
+            mgr.setAdConfig(json);
+        }
+    }
+
+    @JavascriptInterface
+    public String getGameBridgeConfig() {
+        AdManager mgr = activity.getAdManager();
+        if (mgr != null) {
+            return mgr.getGameBridgeConfigJson();
+        }
+        return "{\"adsEnabled\":false,\"interstitialEvery\":3,\"interstitialMinGapSec\":90,\"firstInterstitialLevel\":0}";
+    }
+
+    @JavascriptInterface
+    public String getAdDebug() {
+        AdManager mgr = activity.getAdManager();
+        if (mgr != null) {
+            return mgr.getAdDebugJson();
+        }
+        return "{\"configSource\":\"none\",\"mode\":\"\",\"activeNetwork\":\"\",\"env\":\"\",\"bannerUnit\":\"\",\"lastError\":\"ad_manager_unavailable\"}";
+    }
+
+    @JavascriptInterface
+    public void showBanner() {
+        AdManager mgr = activity.getAdManager();
+        if (mgr != null) {
+            mgr.showBanner();
+        }
+    }
+
+    @JavascriptInterface
+    public void hideBanner() {
+        AdManager mgr = activity.getAdManager();
+        if (mgr != null) {
+            mgr.hideBanner();
+        }
+    }
+
+    @JavascriptInterface
+    public void showInterstitial(@NonNull String reqId) {
+        AdManager mgr = activity.getAdManager();
+        if (mgr == null) {
+            activity.resolveJsCallback(reqId, null);
+            return;
+        }
+        mgr.showInterstitial(() -> activity.resolveJsCallback(reqId, null));
+    }
+
+    @JavascriptInterface
+    public void showRewarded(@NonNull String reqId) {
+        AdManager mgr = activity.getAdManager();
+        if (mgr == null) {
+            activity.resolveJsCallback(reqId, false);
+            return;
+        }
+        mgr.showRewarded(rewarded -> activity.resolveJsCallback(reqId, rewarded));
+    }
+
+    // ---- Firebase Push Notification methods ----
+
     @JavascriptInterface
     public String getNotificationPermissionSync() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -119,6 +185,8 @@ public class GameBridgeNative {
             }
         });
     }
+
+    // ---- Chrome Custom Tabs ----
 
     @JavascriptInterface
     public void openLink(@Nullable String rawUrl) {

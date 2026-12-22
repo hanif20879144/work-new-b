@@ -4,7 +4,11 @@ import android.Manifest;
 import android.content.Intent;
 import android.os.Bundle;
 import android.util.Log;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
 import android.webkit.WebView;
+import android.widget.FrameLayout;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -28,6 +32,9 @@ public class MainActivity extends BridgeActivity {
     private boolean bridgeReady = false;
     private String pendingPermissionReqId = null;
 
+    @Nullable private AdManager adManager = null;
+    @Nullable private FrameLayout bannerContainer = null;
+
     private final ActivityResultLauncher<String> notificationPermissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
                 String reqId = pendingPermissionReqId;
@@ -44,12 +51,44 @@ public class MainActivity extends BridgeActivity {
 
         DailyDropMessagingService.ensureNotificationChannel(getApplicationContext());
 
+        // Bottom-center overlay container shared by AdMob and Unity Ads banners
+        FrameLayout container = new FrameLayout(this);
+        container.setVisibility(View.GONE);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL
+        );
+        ViewGroup contentRoot = findViewById(android.R.id.content);
+        if (contentRoot != null) {
+            contentRoot.addView(container, params);
+        }
+        this.bannerContainer = container;
+
+        this.adManager = new AdManager(
+                this,
+                container,
+                heightPx -> {
+                    try {
+                        JSONObject detail = new JSONObject();
+                        detail.put("height", Math.max(0, heightPx));
+                        dispatchJsEvent("gamebridge:banner", detail);
+                    } catch (JSONException ignored) {}
+                },
+                gameBridgeConfig -> dispatchJsEvent("gamebridge:adconfig", gameBridgeConfig)
+        );
+
         if (this.bridge != null && this.bridge.getWebView() != null) {
             WebView webView = this.bridge.getWebView();
             webView.addJavascriptInterface(new GameBridgeNative(this), "__GB_NATIVE__");
         }
 
         handlePushIntent(getIntent());
+    }
+
+    @Nullable
+    AdManager getAdManager() {
+        return adManager;
     }
 
     @Override
@@ -60,7 +99,24 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    public void onPause() {
+        if (adManager != null) adManager.onPause();
+        super.onPause();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (adManager != null) adManager.onResume();
+    }
+
+    @Override
     public void onDestroy() {
+        if (adManager != null) {
+            adManager.onDestroy();
+            adManager = null;
+        }
+        bannerContainer = null;
         MainActivity current = activeInstance.get();
         if (current == this) {
             activeInstance.clear();
