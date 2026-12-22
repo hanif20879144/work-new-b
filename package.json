@@ -1,0 +1,12 @@
+{
+  "name": "apk-build-update-preview",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node server.mjs",
+    "start": "node server.mjs",
+    "build": "node --check server.mjs && node --check builder/prepare.mjs && node --check builder/bridge.js",
+    "lint": "node --check server.mjs && node --check builder/prepare.mjs && node --check builder/bridge.js"
+  }
+}
